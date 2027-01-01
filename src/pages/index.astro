@@ -117,7 +117,7 @@ helm install grey-mother oci://ghcr.io/grey-mother/charts/grey-mother \\
 
   <section class="how wrap" id="how" aria-labelledby="how-title">
     <div class="head">
-      <h2 id="how-title">The ticket stays hot until it ships.</h2>
+      <h2 id="how-title">Follow a ticket through the factory.</h2>
       <fieldset class="risks">
         <legend>Its risk decides where it stops for you.</legend>
         {risks.map(({ id }) => <label><input type="radio" name="risk" value={id} checked={id === 'R2'} /><span>{id}</span></label>)}
