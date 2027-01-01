@@ -1,4 +1,4 @@
-import { startDots, MELT } from './dots.js';
+import { startDots } from './dots.js';
 import { agentAt } from './shapes.js';
 import { startLive } from './live.js';
 import './strings.js';
@@ -60,23 +60,14 @@ function label(tab) {
     ring.append(element);
     return { element, at: agentAt(i, names.length), drop: i ? 0.14 : 0.21, half: element.offsetWidth / 2 };
   });
-  dots?.wake();
+  dots?.scatter();
 }
-let swap = 0;
-/** The next station comes out of the fire: the ring melts, and the names change at the blow. */
-function turnTo(tab) {
-  clearTimeout(swap);
-  if (!dots || dots.isPaused()) return label(tab);
-  dots.reforge();
-  swap = setTimeout(() => label(tab), MELT);
-}
-tabs(document.querySelector('.agents [role="tablist"]'), turnTo);
+tabs(document.querySelector('.agents [role="tablist"]'), label);
 label(document.querySelector('.agents [role="tab"]'));
-dots?.onFrame((slot, project, orbit, reachOut) => {
+dots?.onFrame((slot, project, orbit) => {
   if (slot !== ring) return;
   const box = ring.getBoundingClientRect();
-  const [c, s] = [Math.cos(orbit) * reachOut, Math.sin(orbit) * reachOut];
-  ring.style.setProperty('--out', reachOut);
+  const [c, s] = [Math.cos(orbit), Math.sin(orbit)];
   for (const { element, at, drop, half } of labels) {
     const [x, y] = project(at[0] * c - at[1] * s, at[0] * s + at[1] * c - drop, 0);
     // A name stays inside its column while its agent goes round the side.
