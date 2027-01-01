@@ -1,0 +1,25 @@
+{
+  "name": "forge-site",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The website and docs of Forge, the open-source software factory",
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "astro dev --port 4330",
+    "sync": "node scripts/sync.mjs",
+    "build": "node scripts/board.test.mjs && astro build && node scripts/check-links.mjs",
+    "preview": "astro preview --port 4330"
+  },
+  "dependencies": {
+    "@astrojs/markdown-remark": "^7.4.0",
+    "@fontsource-variable/geist": "^6.0.2",
+    "@fontsource-variable/geist-mono": "^6.0.2",
+    "astro": "^7.5.6",
+    "yaml": "^2.9.1"
+  },
+  "packageManager": "pnpm@12.26.0"
+}

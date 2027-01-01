@@ -1,0 +1,297 @@
+---
+import { Image } from 'astro:assets';
+import Base from '../layouts/Base.astro';
+import Mark from '../components/Mark.astro';
+import String from '../components/String.astro';
+import LiveBoard from '../components/LiveBoard.astro';
+import Code from '../components/Code.astro';
+import release from '../data/release.json';
+import home from '../assets/shots/home.png';
+
+const REPO = 'https://github.com/Grey-Mother/grey-mother';
+
+/** What the home page shows; x and y say where its pin is on the picture, in percent. */
+const points = [
+  { name: 'The stream', text: 'Every ticket, from backlog to done. It squeezes at a gate, and the number says how many wait there.', x: 43.4, y: 12.6 },
+  { name: 'Needs you', text: 'Decisions only a person can make, the longest wait first. The orange words open the plan or the code.', x: 17, y: 33.8 },
+  { name: 'Where the time goes', text: 'Solid is agents at work. Dashed is a ticket waiting for one of you.', x: 49.5, y: 56.4 },
+];
+
+/** `width` is a step's share of the bar; `show` is what the ticket has made by then. */
+const steps = [
+  { id: 'plan', name: 'Plan', kind: 'agent', width: 1.5, show: 'plan', say: 'An agent reads your repositories and writes the plan. A second one checks it against the ticket.' },
+  { id: 'plan_approval', name: 'Approve the plan', kind: 'gate', show: 'plan', say: 'It waits for you. Let the plan through, or comment on a line and send it back.', again: 'It came back with the groove in it. Let it through when you are happy.', act: 'Approve the plan', back: 'Send it back' },
+  { id: 'build', name: 'Build', kind: 'agent', width: 2.3, show: 'build', say: 'An agent writes the code and the tests. Four others look for gaps, then it opens a pull request.' },
+  { id: 'checks', name: 'CI', kind: 'checks', width: 1, show: 'checks', say: 'Your own checks run on the pull request. When one fails, an agent fixes it.' },
+  { id: 'review', name: 'Review', kind: 'agent', width: 1.5, show: 'review', say: 'Fresh agents review the pull request. None of them wrote any of it.' },
+  { id: 'code_review', name: 'Approve the code', kind: 'gate', show: 'code', say: 'The last word is yours. Approving merges the pull request.', act: 'Approve and merge' },
+  { id: 'merged', name: 'Merged', kind: 'merged', width: 0.9, show: 'merged', say: 'The code is in your main branch. This is as far as Forge goes today.' },
+  { id: 'deploy', name: 'Deploy', kind: 'soon', width: 0.9, show: 'deploy', say: 'Coming next: Forge takes the merged code to production, and the ticket is done once it runs there.' },
+];
+
+const risks = [
+  { id: 'R0', text: 'No stops. It merges once the checks and the review pass.' },
+  { id: 'R1', text: 'One stop. You approve the code before it merges.' },
+  { id: 'R2', text: 'Two stops. You approve the plan too, before any code is written.' },
+  { id: 'R3', text: 'The same stops as R2, for your riskiest work. With no risk set, a ticket is R3.' },
+];
+
+const diff = [
+  [' ', 'export const sword = forge({'],
+  ['-', "  hands: 'one',"],
+  ['-', '  blade: { length: 60 },'],
+  ['+', "  hands: 'two',"],
+  ['+', '  blade: { length: 90, fuller: true },'],
+  ['+', "  guard: 'cross',"],
+  ['+', "  grip: wrap('leather'),"],
+  [' ', "  steel: '1095',"],
+  [' ', '});'],
+];
+
+const stations = [
+  { id: 'plan', name: 'Plan', shape: 'ring3', agents: [['Plan agent', 'Turns the ticket into a plan'], ['Scope checker', 'Holds the plan to the done criteria'], ['Cost estimator', 'Says what it will cost to deliver']] },
+  { id: 'build', name: 'Build', shape: 'ring5', agents: [['Build agent', 'Writes the code, opens the pull requests'], ['Silent failure hunter', 'Finds errors nobody would notice'], ['Test gap analyzer', 'Finds behaviour without a test'], ['Simplifier', 'Finds what can be deleted'], ['Standards checker', 'Holds the diff to your rules']] },
+  { id: 'review', name: 'Review', shape: 'ring5', agents: [['Review agent', 'Gives the verdict on GitHub'], ['TypeScript reviewer', 'Reads it as a senior engineer'], ['Postgres reviewer', 'Checks the database changes'], ['Security reviewer', 'Looks for holes'], ['Standards reviewer', 'Checks your rules once more']] },
+];
+
+const fuel = [
+  ['OpenCode runs the agents', 'The agent loop is OpenCode, which is open source too. Forge adds the credentials, the limits and the checks around it.'],
+  ['LiteLLM opens the models', 'Claude, GPT, Gemini or any other model your gateway serves. Name one per agent in pipeline.yaml. The picker in the app lists Claude models today.'],
+  ['Or use your Claude plan', 'Each person can add their own, and it pays for the tickets they create. An Anthropic API key works too.'],
+];
+
+const limits = [
+  ['The key never meets a model', 'Your GitHub App key is read by a container that exits before the agent starts. The agent gets a token that lasts an hour.'],
+  ['Only the repositories it needs', 'A build can write to the repositories its plan names. Each name is checked before the token is made.'],
+  ['Closed off from your network', 'Agents reach the model, Forge and public HTTPS. Private addresses are blocked.'],
+  ['Results are checked', 'When the model says it is done, its runner asks GitHub what really exists.'],
+  ['A budget you set', 'Cap a month, or a single ticket. At its cap a ticket stops and asks. Runs on your own Claude plan do not count.'],
+  ['Your agents, in one file', 'Prompts, models, checks and gates are one YAML file. Change them in a pull request.'],
+];
+
+const mini = `V=${release.version}
+curl -fLO ${REPO}/releases/download/v$V/forge-homelab-$V.tar.gz
+mkdir -p forge
+tar -xzf forge-homelab-$V.tar.gz -C forge --strip-components=1
+cd forge && cp .env.example .env
+# add your GitHub App and fill in .env, then
+docker compose up -d`;
+const helm = `kubectl create namespace grey-mother
+# create the four Secrets and write values.yaml, then
+helm install grey-mother oci://ghcr.io/grey-mother/charts/grey-mother \\
+  --namespace grey-mother -f values.yaml`;
+---
+<Base home title="Forge | The open-source software factory" description="Forge is an open-source software factory that runs on your machines, with your models. AI agents plan, build and review each ticket, and you decide at the gates.">
+  <canvas id="dots" aria-hidden="true"></canvas>
+
+  <section class="hero">
+    <div class="hero-shape" data-shape="anvil"><Mark size={320} /></div>
+    <div class="hero-text wrap">
+      <h1>Forge your own<br />software factory.</h1>
+      <div class="hero-side">
+        <p>Open source, on your machines, with your models. Agents plan, build and review each ticket. You decide at the gates.</p>
+        <p class="actions"><a class="button" href="#run">Run it yourself</a><a class="plain" href="#how">See how it works</a></p>
+      </div>
+    </div>
+    <button type="button" class="pause" id="pause">Pause motion</button>
+  </section>
+
+  <LiveBoard />
+
+  <section class="tour wrap" aria-labelledby="tour-title">
+    <h2 id="tour-title">Step inside the forge.</h2>
+    <figure class="frame lit">
+      <figcaption>
+        <h3>See what needs you, then get on with your day.</h3>
+        <ol>{points.map(({ name, text }) => <li><b>{name}</b><p>{text}</p></li>)}</ol>
+      </figcaption>
+      <div class="shot">
+        <Image src={home} alt="The home page with what needs you, who works now, cost and time per ticket." widths={[720, 1280, 1920, 2880]} sizes="(max-width: 1320px) 94vw, 1240px" format="webp" quality={82} />
+        {points.map(({ x, y }, n) => <i class="pin" style={`left: ${x}%; top: ${y}%`} aria-hidden="true">{n + 1}</i>)}
+      </div>
+    </figure>
+    <p class="note">The real app, with invented tickets, people and costs.</p>
+  </section>
+
+  <String />
+
+  <section class="how wrap" id="how" aria-labelledby="how-title">
+    <div class="head">
+      <h2 id="how-title">The ticket stays hot until it ships.</h2>
+      <fieldset class="risks">
+        <legend>Its risk decides where it stops for you.</legend>
+        {risks.map(({ id }) => <label><input type="radio" name="risk" value={id} checked={id === 'R2'} /><span>{id}</span></label>)}
+        <p id="risk-text" aria-live="polite">{risks[2].text}</p>
+      </fieldset>
+    </div>
+    <div class="smith" id="smith" data-shape="sword" aria-hidden="true"></div>
+    <ol class="bar" id="bar" aria-label="The steps of a ticket">
+      {steps.map(({ id, name, kind, width }) => (
+        <li data-step={id} data-kind={kind} style={width && `--w: ${width}`}>
+          <button type="button" aria-label={name}>
+            <i class="metal" aria-hidden="true"><i class="heat"></i></i>
+            <span aria-hidden="true">{kind === 'gate' ? 'You' : name}</span>
+          </button>
+        </li>
+      ))}
+    </ol>
+    <div class="stage" id="stage">
+      <div class="now">
+        <h3 id="now-name">{steps[0].name}</h3>
+        <p id="now-text" aria-live="polite">{steps[0].say}</p>
+        <div class="actions">
+          <button type="button" class="button ask" id="now-act" hidden>Approve</button>
+          <button type="button" class="plain" id="now-back" hidden>Send it back</button>
+        </div>
+      </div>
+      <div class="made">
+        <div data-show="plan">
+          <h4>Forge a sword for two hands</h4>
+          <ol class="plan">
+            <li>Draw the blade out to 90 centimetres.</li>
+            <li>Make the grip long enough for two hands.</li>
+            <li>Grind both edges<ins>, and cut a groove to make it lighter</ins>.</li>
+            <li class="note"><b>You</b> Too heavy. Cut a groove down the blade.</li>
+            <li>Quench it, then put it in the barrel.</li>
+          </ol>
+          <p class="verdict">The scope checker agrees. It covers every done criterion.</p>
+        </div>
+        <div data-show="build" hidden>
+          <h4>sword.ts</h4>
+          <pre class="diff" tabindex="0" aria-label="The change to sword.ts">{diff.map(([sign, code]) => <code data-sign={sign}>{sign} {code}</code>)}</pre>
+        </div>
+        <div data-show="checks" hidden>
+          <h4>Checks on the pull request</h4>
+          <ul class="ticks">{[['Lint', 'The blade is straight'], ['Types', 'Every part fits'], ['Unit tests', 'The edge holds'], ['End-to-end tests', 'It cuts']].map(([name, text]) => <li>{name}<small>{text}</small><span>Passed</span></li>)}</ul>
+        </div>
+        <div data-show="review" hidden>
+          <h4>Review</h4>
+          <ul class="ticks">{[['TypeScript', 'No loose parts'], ['Postgres', 'Kept in the right barrel'], ['Security', 'The guard covers the hand'], ['Your standards', 'Made the way you make swords']].map(([name, text]) => <li>{name}<small>{text}</small><span>Good</span></li>)}</ul>
+          <p class="verdict">The review agent approves on GitHub.</p>
+        </div>
+        <div data-show="code" hidden>
+          <h4>Forge a sword for two hands</h4>
+          <dl class="facts"><div><dt>Checks</dt><dd>All passed</dd></div><div><dt>Review</dt><dd>Approved by an agent</dd></div><div><dt>Waiting for</dt><dd class="you">You</dd></div></dl>
+        </div>
+        <div data-show="merged" hidden>
+          <p class="big">In main.</p>
+          <p>One ticket, one pull request, and every decision on record.</p>
+        </div>
+        <div data-show="deploy" class="soon" hidden>
+          <p class="big">Production is next.</p>
+          <p>We are still forging this one.</p>
+        </div>
+      </div>
+    </div>
+    <script type="application/json" id="flow" set:html={JSON.stringify({ steps, risks })} />
+  </section>
+
+  <String />
+
+  <section class="agents wrap" id="agents" aria-labelledby="agents-title">
+    <div class="agents-text">
+      <h2 id="agents-title">No agent grades its own work.</h2>
+      <p>Each station is a loop: one agent does the work, the others push back. The reviewer is always a new run that never saw the code being written.</p>
+      <div class="switch" role="tablist" aria-label="Station">
+        {stations.map(({ id, name, shape }, i) => <button type="button" role="tab" id={`station-${id}`} data-ring={shape} aria-controls={`agents-${id}`} aria-selected={i === 0 ? 'true' : 'false'} tabindex={i ? -1 : 0}>{name}</button>)}
+      </div>
+      {stations.map(({ id, agents: list }, i) => (
+        <dl role="tabpanel" id={`agents-${id}`} aria-labelledby={`station-${id}`} hidden={i > 0}>
+          {list.map(([name, does]) => <div><dt>{name}</dt><dd>{does}</dd></div>)}
+        </dl>
+      ))}
+    </div>
+    <div class="ring" id="ring" data-shape="ring3" aria-hidden="true"><b id="ring-name">Plan loop</b></div>
+  </section>
+
+  <String />
+
+  <section class="limits wrap" id="models" aria-labelledby="models-title">
+    <div class="head">
+      <h2 id="models-title">Bring your own fuel.</h2>
+      <p>The board, the agents and the keys all stay on your side. There is no Forge cloud to sign up for.</p>
+    </div>
+    <ul>{fuel.map(([name, text]) => <li class="lit"><h3>{name}</h3><p>{text}</p></li>)}</ul>
+    <a class="plain" href="/docs/pipeline/">Choose a model for each agent</a>
+  </section>
+
+  <String />
+
+  <section class="mcp wrap" id="mcp" aria-labelledby="mcp-title">
+    <div class="head">
+      <h2 id="mcp-title">Work the board from your AI agent.</h2>
+      <p>Forge is an MCP server. Claude Code, Codex, Cursor or any other MCP client can show the board, draft tickets, comment on a plan and decide a gate. Approving always needs a token you allowed to approve.</p>
+    </div>
+    <div class="chat lit">
+      <p class="you">what’s waiting on me?</p>
+      <p class="tool">forge: show_board</p>
+      <p class="facts">2 waiting · 3 working · 4 in the backlog · 6 done · $61.20 spent this month</p>
+      <div class="scroll" tabindex="0" role="region" aria-label="Example board">
+        <table>
+          <caption><i>◆</i> Waiting for a decision</caption>
+          <thead><tr><th>Ticket</th><th>Title</th><th>At</th><th>Risk</th><th>For</th></tr></thead>
+          <tbody>
+            <tr><td>GM-12</td><td>Let people save a basket for later</td><td>plan approval</td><td>R2</td><td>4m</td></tr>
+            <tr><td>GM-9</td><td>Make search forgive spelling mistakes</td><td>code review</td><td>R1</td><td>11m</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="you">GM-9 looks good, merge it</p>
+      <p class="tool">forge: decide_gate</p>
+      <div class="confirm"><p>Approve the code of GM-9? This merges its pull request.</p><p><span>Yes</span><span>No</span></p></div>
+    </div>
+    <div class="connect">
+      <Code label="the Claude Code setup" title="Claude Code" code="claude mcp add --transport http --scope user forge https://forge.example.com/mcp" />
+      <a class="plain" href="/docs/mcp/">Set up Cursor, VS Code and others</a>
+    </div>
+  </section>
+
+  <String />
+
+  <section class="limits wrap" aria-labelledby="limits-title">
+    <h2 id="limits-title">Fire, kept in the hearth.</h2>
+    <ul>{limits.map(([name, text]) => <li class="lit"><h3>{name}</h3><p>{text}</p></li>)}</ul>
+    <a class="plain" href="/docs/security/">What limits an agent, and what does not</a>
+  </section>
+
+  <String />
+
+  <section class="run wrap" id="run" aria-labelledby="run-title">
+    <div class="run-shape" id="run-shape" data-shape="mini" aria-hidden="true"></div>
+    <div class="run-text">
+      <h2 id="run-title">Light your own.</h2>
+      <div class="switch" role="tablist" aria-label="Where to run it">
+        <button type="button" role="tab" id="run-mini" data-run="mini" aria-controls="panel-mini" aria-selected="true">Mini Forge</button>
+        <button type="button" role="tab" id="run-cluster" data-run="cluster" aria-controls="panel-cluster" aria-selected="false" tabindex="-1">Kubernetes</button>
+      </div>
+      <div role="tabpanel" id="panel-mini" aria-labelledby="run-mini">
+        <p>The whole factory on one Linux machine, made for homelabs. Docker Compose is all it runs on, and your Claude plan can pay for the agents.</p>
+        <Code label="the Mini Forge commands" title="Docker Compose" code={mini} />
+        <p class="quiet">It works on one run at a time. Sign-in is off until you turn it on, so keep it on your own machine until then.</p>
+        <a class="plain" href="/docs/mini-forge/">Mini Forge, step by step</a>
+      </div>
+      <div role="tabpanel" id="panel-cluster" aria-labelledby="run-cluster" hidden>
+        <p>One Helm chart installs every part. Each run is its own Job, so many tickets move at once. Bring Postgres, Kafka and an LLM gateway.</p>
+        <Code label="the Helm commands" title="Helm" code={helm} />
+        <p class="quiet">People sign in with Google or another OpenID Connect provider, and only those you invite get in.</p>
+        <a class="plain" href="/docs/kubernetes/">Install on Kubernetes</a>
+      </div>
+    </div>
+  </section>
+
+  <String />
+
+  <section class="end">
+    <div class="wrap">
+      <h2>Strike while it’s hot.</h2>
+      <div class="end-words" data-shape="words" aria-hidden="true"></div>
+      <div class="end-text">
+      <p>Forge is early. Today it takes a ticket to merged pull requests. Next, it takes them to production.</p>
+      <p class="actions"><a class="button" href="/docs/mini-forge/">Start with Mini Forge</a><a class="plain" href={REPO}>Read the code on GitHub</a></p>
+      </div>
+    </div>
+  </section>
+</Base>
+<script>
+  import '../scripts/home.js';
+</script>

@@ -1,0 +1,9 @@
+---
+import { Code as Shiki } from 'astro:components';
+interface Props { code: string; lang?: any; label: string; title?: string }
+const { code, lang = 'bash', label, title } = Astro.props;
+---
+<div class="code">
+  <div class="code-head"><span>{title ?? label}</span><button type="button" class="copy" data-copy={code} aria-label={`Copy ${label}`}>Copy</button></div>
+  <Shiki code={code} lang={lang} theme="vesper" />
+</div>

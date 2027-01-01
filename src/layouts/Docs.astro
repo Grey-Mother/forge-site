@@ -1,0 +1,22 @@
+---
+import { getCollection } from 'astro:content';
+import Base from './Base.astro';
+import { BASE } from '../base.js';
+interface Props { title: string; description: string; source?: string; headings?: { depth: number; slug: string; text: string }[] }
+const { title, description, source, headings = [] } = Astro.props;
+const ORDER = ['mini-forge', 'kubernetes', 'pipeline', 'mcp', 'access', 'security'];
+const docs = (await getCollection('docs')).sort((a, b) => ORDER.indexOf(a.id) - ORDER.indexOf(b.id));
+const links = [['/docs/', 'Overview'], ...docs.map(({ id, data }) => [`/docs/${id}/`, data.title]), ['/docs/api/', 'API reference']];
+---
+<Base title={`${title} | Forge docs`} description={description}>
+  <div class="docs wrap">
+    <nav aria-label="Docs">{links.map(([href, name]) => <a href={href} aria-current={Astro.url.pathname === BASE + href ? 'page' : undefined}>{name}</a>)}</nav>
+    <article class="prose">
+      <h1>{title}</h1>
+      <p class="lede">{description}</p>
+      {source && <p class="source">From <a href={source}>the source on GitHub</a>, as released.</p>}
+      <slot />
+    </article>
+    {headings.length > 0 && <nav class="toc" aria-label="On this page">{headings.filter(({ depth }) => depth < 4).map(({ depth, slug, text }) => <a href={`#${slug}`} class:list={{ deep: depth === 3 }}>{text}</a>)}</nav>}
+  </div>
+</Base>

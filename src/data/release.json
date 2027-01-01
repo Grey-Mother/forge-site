@@ -1,0 +1,10 @@
+{
+  "version": "0.18.0",
+  "parts": {
+    "forge": "v1.17.0",
+    "forge-ui": "v1.12.0",
+    "forge-controller": "v1.6.0",
+    "agent": "v0.9.0",
+    "grey-mother": "v0.18.0"
+  }
+}

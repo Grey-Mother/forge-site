@@ -1,0 +1,33 @@
+---
+import { getCollection } from 'astro:content';
+import Docs from '../../layouts/Docs.astro';
+import release from '../../data/release.json';
+const ORDER = ['mini-forge', 'kubernetes', 'pipeline', 'mcp', 'access', 'security'];
+const docs = (await getCollection('docs')).sort((a, b) => ORDER.indexOf(a.id) - ORDER.indexOf(b.id));
+const parts = [
+  ['forge', 'The API. Owns the tickets, decides what runs next, and is the only part that writes to the database.'],
+  ['forge-ui', 'The web UI. Shows what forge serves and stores nothing of its own.'],
+  ['forge-controller', 'Takes each run request and starts a container for it.'],
+  ['agent', 'What runs in that container: one plan, build or review.'],
+] as const;
+---
+<Docs title="Docs" description={`Everything you need to run Forge ${release.version} and build on it.`}>
+  <ul class="doc-list">
+    {docs.map(({ id, data }) => <li><a href={`/docs/${id}/`}><strong>{data.title}</strong><span>{data.description}</span></a></li>)}
+    <li><a href="/docs/api/"><strong>API reference</strong><span>Every route, with its fields and its answers.</span></a></li>
+  </ul>
+  <h2 id="how">How a ticket moves</h2>
+  <ol>
+    <li>Someone submits a ticket in the UI, over the API or from an AI client.</li>
+    <li>Forge asks for a run of the ticket’s next station.</li>
+    <li>The controller starts a container with one agent in it.</li>
+    <li>The agent gets its task from forge, does the work, and reports back.</li>
+    <li>Forge records the result. The ticket moves on, or waits at a gate for a person.</li>
+  </ol>
+  <p>A merged pull request ends the ticket. Forge does not deploy yet.</p>
+  <h2 id="parts">The parts</h2>
+  <table>
+    <thead><tr><th>Part</th><th>Version</th><th>What it does</th></tr></thead>
+    <tbody>{parts.map(([name, does]) => <tr><td><a href={`https://github.com/Grey-Mother/${name}`}>{name}</a></td><td>{release.parts[name].slice(1)}</td><td>{does}</td></tr>)}</tbody>
+  </table>
+</Docs>

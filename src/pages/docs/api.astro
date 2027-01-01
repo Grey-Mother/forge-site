@@ -1,0 +1,119 @@
+---
+import { createMarkdownProcessor } from '@astrojs/markdown-remark';
+import Docs from '../../layouts/Docs.astro';
+import Code from '../../components/Code.astro';
+import spec from '../../data/openapi.json';
+
+const api = spec as any;
+const md = await createMarkdownProcessor({ syntaxHighlight: false });
+const html = async (text = '') => (await md.render(text)).code;
+const real = (node: any): any => (node?.$ref ? real(node.$ref.slice(2).split('/').reduce((at: any, key: string) => at[key], api)) : node);
+const nameOf = (node: any) => node?.$ref?.split('/').at(-1);
+
+function typeOf(raw: any): string {
+  const schema = real(raw) ?? {};
+  if (schema.enum) return schema.enum.join(' | ');
+  if (schema.type === 'array') return `${typeOf(schema.items)}[]`;
+  if (schema.allOf?.length === 1) return typeOf(schema.allOf[0]);
+  return nameOf(raw) && !schema.type ? nameOf(raw) : (schema.type ?? 'object');
+}
+/** An object's own fields, those it takes from others included. */
+function fieldsOf(raw: any): { name: string; schema: any; required: boolean }[] {
+  const schema = real(raw) ?? {};
+  const own = Object.entries(schema.properties ?? {}).map(([name, value]) => ({ name, schema: value, required: schema.required?.includes(name) ?? false }));
+  return [...(schema.allOf ?? []).flatMap(fieldsOf), ...own];
+}
+/** An example of a value: the spec's own where it has one, and its type where it does not. */
+function exampleOf(raw: any, depth = 0): any {
+  const schema = real(raw) ?? {};
+  if ('example' in schema) return schema.example;
+  if (schema.enum) return schema.enum[0];
+  if (schema.type === 'array') return depth > 6 ? [] : [exampleOf(schema.items, depth + 1)];
+  const fields = fieldsOf(schema);
+  if (fields.length) return Object.fromEntries(fields.map(({ name, schema: field }) => [name, depth > 6 ? null : exampleOf(field, depth + 1)]));
+  const first = (schema.allOf ?? schema.oneOf ?? schema.anyOf)?.[0];
+  if (first) return exampleOf(first, depth + 1);
+  return ({ integer: 1, number: 1, boolean: true, object: {} } as any)[schema.type] ?? (schema.format === 'uuid' ? '35c396a1-bff2-46c2-9354-3b5216996597' : 'string');
+}
+/** The JSON of a request or a response, or nothing when it has none. */
+function jsonOf(node: any): string | undefined {
+  const content = real(node)?.content?.['application/json'];
+  if (!content) return undefined;
+  const given = content.example ?? real(Object.values<any>(content.examples ?? {})[0])?.value;
+  const example = given ?? exampleOf(content.schema);
+  // An error says what went wrong, and the spec says that beside the status.
+  if (example?.description === 'string') example.description = real(node).description.split('\n')[0].replaceAll('`', '');
+  return JSON.stringify(example, null, 2);
+}
+const describe = async (fields: any[]) =>
+  Promise.all(fields.map(async ({ name, schema, required, description, where }) => ({ name, where, required, type: typeOf(schema), text: await html(description ?? schema.description ?? real(schema)?.description) })));
+
+const ops = await Promise.all(
+  Object.entries<any>(api.paths).flatMap(([path, methods]) =>
+    Object.entries<any>(methods).map(async ([method, op]) => {
+      const bodySchema = Object.values<any>(real(op.requestBody)?.content ?? {})[0]?.schema;
+      const parameters = (op.parameters ?? []).map(real).filter((p: any) => p.in !== 'header');
+      return {
+        id: op.operationId ?? `${method}-${path.replaceAll(/\W+/g, '-')}`,
+        method: method.toUpperCase(), path, summary: op.summary, tag: op.tags?.[0] ?? 'Other',
+        text: await html(op.description),
+        parameters: await describe(parameters.map((p: any) => ({ name: p.name, where: p.in, schema: p.schema ?? {}, required: p.required, description: p.description }))),
+        body: await describe(fieldsOf(bodySchema)),
+        sends: jsonOf(op.requestBody),
+        answers: await Promise.all(Object.entries<any>(op.responses).map(async ([status, r]) => ({ status, text: await html(real(r).description), json: jsonOf(r) }))),
+      };
+    }),
+  ),
+);
+const tags = [...new Set(ops.map(({ tag }) => tag))].map((tag) => ({ tag, slug: tag.toLowerCase().replaceAll(' ', '-'), ops: ops.filter((op) => op.tag === tag) }));
+const intro = await html(api.info.description);
+---
+<Docs title="API reference" description="Every route of the forge API. From outside, each one is behind the UI’s address, under /api." headings={tags.map(({ tag, slug }) => ({ depth: 2, slug, text: tag }))}>
+  <label class="sr" for="filter">Filter the routes</label>
+  <input class="filter" id="filter" type="search" placeholder="Filter, such as gates or POST" autocomplete="off" />
+  <p id="none" hidden>No route matches.</p>
+  {tags.map(({ tag, slug, ops: list }) => (
+    <section data-tag>
+      <h2 id={slug}>{tag}</h2>
+      {list.map((op) => (
+        <details class="op" id={op.id} data-find={`${op.method} ${op.path} ${op.summary} ${tag}`.toLowerCase()}>
+          <summary><b>{op.method}</b><code>{op.path}</code><span>{op.summary}</span></summary>
+          <div class="op-body">
+            <Fragment set:html={op.text} />
+            {[['Parameters', op.parameters], ['Body', op.body]].map(([name, fields]: any) => fields.length > 0 && (
+              <><h4>{name}</h4>
+              <dl class="fields">{fields.map((f: any) => <div><dt>{f.name}{f.required && <i>required</i>}</dt><dd><p><code>{f.type}</code>{f.where && ` in ${f.where}`}</p><Fragment set:html={f.text} /></dd></div>)}</dl></>
+            ))}
+            {op.sends && <Code label="the example body" title="Example body" lang="json" code={op.sends} />}
+            <h4>Responses</h4>
+            <div class="answers">
+              {op.answers.map(({ status, text, json }) => (json
+                ? <details open={status < '300'}><summary><b data-ok={status < '400'}>{status}</b><Fragment set:html={text} /></summary><Code label={`the ${status} response`} title="JSON" lang="json" code={json} /></details>
+                : <div><b data-ok={status < '400'}>{status}</b><Fragment set:html={text} /></div>
+              ))}
+            </div>
+          </div>
+        </details>
+      ))}
+    </section>
+  ))}
+  <h2 id="about">About the API</h2>
+  <Fragment set:html={intro} />
+</Docs>
+<script>
+  const ops = [...document.querySelectorAll<HTMLDetailsElement>('.op')];
+  const sections = [...document.querySelectorAll<HTMLElement>('[data-tag]')];
+  const filter = document.getElementById('filter') as HTMLInputElement;
+  filter.addEventListener('input', () => {
+    const words = filter.value.toLowerCase().split(/\s+/).filter(Boolean);
+    for (const op of ops) op.hidden = !words.every((word) => op.dataset.find!.includes(word));
+    for (const section of sections) section.hidden = !section.querySelector('.op:not([hidden])');
+    document.getElementById('none')!.hidden = sections.some((section) => !section.hidden);
+  });
+  const open = () => {
+    const op = document.getElementById(location.hash.slice(1));
+    if (op instanceof HTMLDetailsElement) { op.open = true; op.scrollIntoView(); }
+  };
+  addEventListener('hashchange', open);
+  open();
+</script>
