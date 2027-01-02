@@ -76,10 +76,10 @@ tar -xzf forge-homelab-$V.tar.gz -C forge --strip-components=1
 cd forge && cp .env.example .env
 # add your GitHub App and fill in .env, then
 docker compose up -d`;
-const helm = `kubectl create namespace grey-mother
+const helm = `kubectl create namespace forge
 # create the four Secrets and write values.yaml, then
-helm install grey-mother oci://ghcr.io/grey-mother/charts/grey-mother \\
-  --namespace grey-mother -f values.yaml`;
+helm install forge oci://ghcr.io/grey-mother/charts/grey-mother \\
+  --namespace forge -f values.yaml`;
 ---
 <Base home title="Forge | The open-source software factory" description="Forge is an open-source software factory that runs on your machines, with your models. AI agents plan, build and review each ticket, and you decide at the gates.">
   <canvas id="dots" aria-hidden="true"></canvas>

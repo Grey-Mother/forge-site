@@ -123,6 +123,19 @@ ${json({ mcpServers: { forge: { type: 'http', url, headers, tools: ['*'] } } })}
 Any client that speaks Streamable HTTP works. Give it the address, and the header \`Authorization: Bearer <your token>\` when it cannot sign in by itself.`;
 }
 
+// The product is called Forge. Only addresses keep the old name, since GitHub and the chart are still there.
+const rename = (body) => body
+  .replaceAll('| grey-mother |', '| Release |')
+  .replaceAll('[chart/grey-mother/values.yaml]', '[values.yaml]')
+  .replaceAll('grey-mother.example.com', 'forge.example.com')
+  .replaceAll('grey-mother/forge#', 'acme/forge#')
+  .replaceAll(/(?<![\w./-])grey-mother(?!\/)/g, 'forge');
+for (const page of Object.values(pages)) {
+  page.body = rename(page.body);
+  const left = page.body.replaceAll(/\]\([^)]*\)|(https?|oci):\/\/\S+/g, '').match(/.*grey[- ]?mother.*/i);
+  if (left) throw new Error(`${page.title} still says: ${left[0]}`);
+}
+
 // Where a heading of a source document is on this site, so that links between sections still work.
 const home = {};
 for (const [name, { repo, path, body }] of Object.entries(pages))
@@ -154,7 +167,7 @@ for (const [name, page] of Object.entries(pages)) {
   writeFileSync(`${out}/${name}.md`, `---\n${head.join('\n')}\n---\n\n${body.trim()}\n`);
 }
 
-const api = parse(await file('forge', refs.forge, 'src/docs/swagger.yaml'));
+const api = parse((await file('forge', refs.forge, 'src/docs/swagger.yaml')).replaceAll('Grey-Mother', 'Acme').replaceAll('grey-mother', 'acme'));
 writeFileSync('src/data/openapi.json', JSON.stringify(api));
 writeFileSync('src/data/release.json', `${JSON.stringify({ version, parts: refs }, null, 2)}\n`);
 console.log(`Forge ${version}:`, Object.entries(refs).map((part) => part.join(' ')).join(', '));
