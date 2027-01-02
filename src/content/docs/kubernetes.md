@@ -39,24 +39,24 @@ The chart installs none of these. Set them up before you install it.
 Everything installs into one namespace. Create it, and the four Secrets the parts read:
 
 ```bash
-kubectl create namespace grey-mother
+kubectl create namespace forge
 
 # forge: the connection string of its database
-kubectl -n grey-mother create secret generic forge-postgres \
+kubectl -n forge create secret generic forge-postgres \
   --from-literal=DATABASE_URL='postgres://<user>:<password>@<host>:5432/<database>'
 
 # forge: the secret of the Google OAuth client
-kubectl -n grey-mother create secret generic forge-auth \
+kubectl -n forge create secret generic forge-auth \
   --from-literal=client-secret='<client secret>'
 
 # agent and forge: the GitHub App
-kubectl -n grey-mother create secret generic github-app \
+kubectl -n forge create secret generic github-app \
   --from-literal=app-id=123456 \
   --from-literal=org=my-org \
   --from-file=private-key.pem=./my-app.private-key.pem
 
 # agent: the gateway key
-kubectl -n grey-mother create secret generic litellm-agent-key \
+kubectl -n forge create secret generic litellm-agent-key \
   --from-literal=LLM_API_KEY=sk-...
 ```
 
@@ -75,7 +75,7 @@ You set it up once:
    your company's accounts can sign in.
 2. Under **Clients**, create a client of type **Web application**. Give it one redirect URI: the
    address people will open the UI at, followed by `/api/v1/auth/callback`. For example
-   `https://grey-mother.example.com/api/v1/auth/callback`.
+   `https://forge.example.com/api/v1/auth/callback`.
 3. Put the client's secret into the Secret `forge-auth` above, and the rest into `forge.auth` in
    your values file: the address, the client's ID and the emails of the first admins.
 
@@ -152,7 +152,7 @@ global:
 # Who can sign in, and where. See "Setting up sign-in".
 forge:
   auth:
-    publicUrl: https://grey-mother.example.com
+    publicUrl: https://forge.example.com
     clientId: 1234567890-abc.apps.googleusercontent.com
     adminEmails: [you@example.com]
 
@@ -169,11 +169,11 @@ forge-ui:
   # the cluster" for what another ingress controller must do.
   ingress:
     enabled: true
-    host: grey-mother.example.com
+    host: forge.example.com
     className: nginx
     tls:
-      - hosts: [grey-mother.example.com]
-        secretName: grey-mother-tls
+      - hosts: [forge.example.com]
+        secretName: forge-tls
     annotations:
       nginx.ingress.kubernetes.io/proxy-body-size: 10m
       nginx.ingress.kubernetes.io/proxy-read-timeout: '130'
@@ -186,8 +186,8 @@ To try it without an Ingress, leave `forge-ui.ingress` out, set `publicUrl` to
 Then install the chart:
 
 ```bash
-helm install grey-mother oci://ghcr.io/grey-mother/charts/grey-mother \
-  --namespace grey-mother -f values.yaml
+helm install forge oci://ghcr.io/grey-mother/charts/grey-mother \
+  --namespace forge -f values.yaml
 ```
 
 Forge's database migrations run first, as a Job; the install stops if they fail. After that the
@@ -197,7 +197,7 @@ Then open the UI at the address you set as `publicUrl`, and sign in as one of th
 an Ingress, forward the port first:
 
 ```bash
-kubectl -n grey-mother port-forward service/forge-ui 8080
+kubectl -n forge port-forward service/forge-ui 8080
 ```
 
 If your gateway is not LiteLLM in the namespace `litellm`, also set `agent.networkPolicy.llm`,
@@ -214,7 +214,7 @@ a Claude plan is enough to pay for the agents. Download `forge-homelab-X.Y.Z.tar
 
 The chart's own values are few: the Kafka brokers, the sign-in, the GitHub organizations, Claude
 plans, and what connects the parts.
-They are in [chart/grey-mother/values.yaml](https://github.com/Grey-Mother/grey-mother/blob/v0.18.0/chart/grey-mother/values.yaml).
+They are in [values.yaml](https://github.com/Grey-Mother/grey-mother/blob/v0.18.0/chart/grey-mother/values.yaml).
 
 Everything else is a setting of one part. Put it under that part's name in your values file:
 
@@ -250,7 +250,7 @@ to one of them, and its runs get only that organization's App. With one organiza
    place of the Secret `github-app`, and forge does not start while one is missing:
 
    ```bash
-   kubectl -n grey-mother create secret generic github-app-acme \
+   kubectl -n forge create secret generic github-app-acme \
      --from-literal=app-id=123456 \
      --from-literal=org=acme \
      --from-file=private-key.pem=./acme-app.private-key.pem
@@ -301,7 +301,7 @@ tickets they create then use that plan in place of the LLM gateway, and count to
 limit. It is off until you give forge a key to encrypt the tokens with:
 
 ```bash
-kubectl -n grey-mother create secret generic forge-ai-credentials \
+kubectl -n forge create secret generic forge-ai-credentials \
   --from-literal=ai-credentials-key="$(openssl rand -hex 32)"
 ```
 
@@ -339,7 +339,7 @@ risk and links to the pull requests. It is off until you set a channel.
    from it. Forge does not start with a channel while the Secret is missing:
 
    ```bash
-   kubectl -n grey-mother create secret generic forge-slack \
+   kubectl -n forge create secret generic forge-slack \
      --from-file=bot-token=./slack-bot-token
    ```
 
@@ -393,7 +393,7 @@ the tickets you already have are done: a ticket stays on the model it was create
    `DATABASE_URL` as `<app_user>`:
 
    ```bash
-   kubectl -n grey-mother scale deployment/forge deployment/forge-controller --replicas=0
+   kubectl -n forge scale deployment/forge deployment/forge-controller --replicas=0
    ```
 
    ```sql
@@ -417,7 +417,7 @@ After it, check that forge and forge-controller are back at their replicas.
 
 After it, the admins sign in and invite everyone who used the UI before.
 
-| grey-mother | forge | forge-ui | forge-controller | agent |
+| Release | forge | forge-ui | forge-controller | agent |
 |---|---|---|---|---|
 | 0.18.0 | 1.17.0 | 1.12.0 | 1.6.0 | 0.9.0 |
 | 0.17.0 | 1.16.1 | 1.12.0 | 1.5.0 | 0.8.2 |

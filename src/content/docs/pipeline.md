@@ -154,7 +154,7 @@ from the risk levels `R0` to `R3` and the free-text `title`.
   `failed_checks` while one has failed checks. `{conflicts}` is one item per pull request:
 
   ```
-  - grey-mother/forge#12: conflicts with its base branch main
+  - acme/forge#12: conflicts with its base branch main
   ```
 
   The default plan task names no repositories: the plan agent finds them and sets the ticket's
@@ -326,7 +326,7 @@ unmerged pull request conflicts with its base branch, forge starts a run that fi
 reads the reviews reads this with them, so it costs no extra request.
 
 - **The run.** Forge closes the gate as `changes_requested`, decided by `forge`, with the comment
-  `Merge conflict: grey-mother/forge#12 conflicts with its base branch main`, and requests a build run on
+  `Merge conflict: acme/forge#12 conflicts with its base branch main`, and requests a build run on
   the same pull requests. Its `task` has the build entry's `conflicts`, which names only those that
   conflict and tells the agent to merge the base branch and push. Checks, review and a new gate
   follow. An approval of the old commit does not count for the new one.
