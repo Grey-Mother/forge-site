@@ -17,9 +17,6 @@ const HOT = {
 };
 /** How far the hammer is raised at rest, in radians. */
 const HANGS = 0.36;
-/** One station turns into the next: its ring melts together for MELT ms, and bursts out again until OUT. */
-export const MELT = 420;
-const OUT = 1500;
 /** What the hammer writes, a step a blow, and how long it takes, in ms. */
 const STEPS = ['plan', 'build', 'review', 'merge', 'deploy'];
 const WRITES = 1300;
@@ -137,27 +134,6 @@ export function startDots(canvas) {
   });
   // The agents go round their ring, the way the work is handed on.
   let orbit = 0;
-  // Time since the ring began to melt (-1 when it does not), and how far out it is, 1 on its way round.
-  let melting = -1;
-  let reachOut = 1;
-  function melt(dt) {
-    if (melting < 0 || paused) {
-      melting = -1;
-      reachOut = 1;
-      return false;
-    }
-    const before = melting;
-    melting += dt;
-    if (melting < MELT) reachOut = 1 - 0.9 * (melting / MELT) ** 2.4;
-    else {
-      const out = Math.min(1, (melting - MELT) / (OUT - MELT));
-      // Out fast, a little too far, and back.
-      reachOut = 0.1 + 0.9 * (1 + 2.1 * (out - 1) ** 3 + 1.1 * (out - 1) ** 2);
-    }
-    orbit -= dt * 0.0042 * (1 - Math.min(1, melting / OUT)) ** 1.5;
-    if (melting >= OUT) melting = -1;
-    return before < MELT && melting >= MELT;
-  }
   // The hammer: how far it is raised, and its swing, in ms since it began (-1 at rest).
   let raised = HANGS;
   let swing = -1;
@@ -225,6 +201,11 @@ export function startDots(canvas) {
     }
     if (swing > 1100) swing = -1;
   }
+  /** Throws the dots about a little, for a shape that turns into one like it. */
+  const scatter = () => {
+    if (!paused) for (let i = 0; i < n * 2; i++) vel[i] += (Math.random() - 0.5) * 14;
+    wake();
+  };
   const hammer = () => {
     if (swing < 0 || swing > 420) swing = 0;
     // Whoever swung it, the next blow by itself waits its full time from here.
@@ -267,7 +248,6 @@ export function startDots(canvas) {
       clock += dt;
       orbit = (orbit - dt * 0.00017) % (Math.PI * 2);
     }
-    const isHit = melt(dt);
     if (isAnvil && !paused && shown > 0.3) writing += dt;
     const pen = paused ? 2 : writing / WRITES;
     const [oc, os] = [Math.cos(orbit), Math.sin(orbit)];
@@ -303,9 +283,6 @@ export function startDots(canvas) {
       struck = blow;
     }
 
-    // The ring has melted into one: a blow, and the next station bursts out of it.
-    if (isHit && isRing) strike(middleX, middleY, 1.3);
-
     // Nobody at the anvil: the hammer falls by itself now and then.
     if (isAnvil && !paused && shown > 0.6 && clock > nextBlow) {
       if (now - pointer.seen > 1200) hammer();
@@ -330,10 +307,7 @@ export function startDots(canvas) {
       const isHammer = !isSword && shape[s + 4] === 1;
       let own = isSword ? spot[3] : shape[s + 3];
       const isDone = isSword && spot[5] === 1;
-      if (isRing) {
-        [tx, ty] = [(tx * oc - ty * os) * reachOut, (tx * os + ty * oc) * reachOut];
-        if (melting >= 0) heat[i] = Math.max(heat[i], 1.15 * (1 - reachOut));
-      }
+      if (isRing) [tx, ty] = [tx * oc - ty * os, tx * os + ty * oc];
       const isCode = isAnvil && shape[s + 4] === CODE;
       if (isCode) {
         // Metal lies as a hot strip until the pen comes by, and then stands up as its bit of a letter.
@@ -454,7 +428,7 @@ export function startDots(canvas) {
     if (shown > 0.01) draw(pointBuffer, points, gl.POINTS, n);
     if (flying) draw(sparkBuffer, streaks.subarray(0, flying * 2 * FLOATS), gl.LINES, flying * 2);
     if (glowing) draw(emberBuffer, glows.subarray(0, glowing * FLOATS), gl.POINTS, glowing);
-    for (const listener of listeners) listener(slot, project, orbit, reachOut);
+    for (const listener of listeners) listener(slot, project, orbit);
 
     // A still picture is drawn again only when something asks, and nothing is drawn while no shape shows.
     if (!paused && (found || flying || glowing || shown > 0.01)) wake();
@@ -495,11 +469,7 @@ export function startDots(canvas) {
   wake();
 
   return {
-    /** Melts the ring; MELT ms later it bursts out as what its slot says by then. */
-    reforge: () => {
-      melting = 0;
-      wake();
-    },
+    scatter,
     sparks: (x, y, power) => {
       if (paused) return;
       throwSparks(x, y, power);
